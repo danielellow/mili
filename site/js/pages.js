@@ -1042,12 +1042,20 @@ export async function aboutPage() {
     const response = await fetch("about.md", { cache: "no-store" });
     if (response.ok) text = await response.text();
   } catch { /* shown as empty below */ }
-  return h("section", { class: "page about" }, ...(text.trim() ? markdown(text) : [h("p", { class: "empty" }, "Nothing written here yet.")]));
+  // signed out (most likely come from the sign-in page): a way back to it
+  const back = canSave() && !me()
+    ? h("p", { class: "sign-in-links" }, h("a", { href: "#/" }, "back to sign in"))
+    : null;
+  return h("section", { class: "page about" },
+    ...(text.trim() ? markdown(text) : [h("p", { class: "empty" }, "Nothing written here yet.")]),
+    back);
 }
 
 // A small part of Markdown, enough for the about page: headings (# and ##),
-// paragraphs, lists (- ), links [words](https://…) and **bold**. Built as
-// elements, not pasted in as HTML.
+// paragraphs, lists (- ), links [words](https://…), **bold**, and pictures:
+// ![what it shows](about.jpg) on a line of its own, with an optional caption
+// on the line right under it. A video (.mp4, .webm) the same way plays like a
+// GIF: by itself, silent, round and round. Built as elements, not pasted in as HTML.
 function markdown(text) {
   const inline = (line) => {
     const parts = [];
@@ -1070,7 +1078,21 @@ function markdown(text) {
   for (const chunk of text.replace(/\r/g, "").split(/\n\s*\n/)) {
     const lines = chunk.split("\n").filter((l) => l.trim());
     if (!lines.length) continue;
-    if (lines.every((l) => /^\s*- /.test(l))) {
+    const picture = lines[0].trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    if (picture) {
+      let shown;
+      if (/\.(mp4|webm|mov)$/i.test(picture[2])) {
+        shown = h("video", { src: picture[2], autoplay: true, muted: true, loop: true, playsinline: true,
+          preload: "auto", "aria-label": picture[1] || null });
+        shown.muted = true;                     // (needed for it to start by itself)
+        shown.addEventListener("loadeddata", () => shown.play().catch(() => {}), { once: true });
+      } else {
+        shown = h("img", { src: picture[2], alt: picture[1], loading: "lazy" });
+      }
+      blocks.push(h("figure", {},
+        shown,
+        lines.length > 1 ? h("figcaption", {}, inline(lines.slice(1).join(" "))) : null));
+    } else if (lines.every((l) => /^\s*- /.test(l))) {
       blocks.push(h("ul", {}, lines.map((l) => h("li", {}, inline(l.replace(/^\s*- /, ""))))));
     } else if (/^## /.test(lines[0])) {
       blocks.push(h("h2", {}, inline(lines[0].slice(3))));

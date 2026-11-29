@@ -26,7 +26,7 @@ import * as pages from "./pages.js";
 import { atlas, walkBack } from "./atlas.js";
 import { garden, flushGarden } from "./garden.js";
 import { openPalette, closePalette } from "./palette.js";
-import { loadCollages, onChange, canSave, me, signOut, userData } from "./account.js";
+import { loadCollages, onChange, canSave, me, signOut, signInAsGuest, userData } from "./account.js";
 
 applyTheme();     // before anything is drawn, so there's no flash of the wrong theme
 
@@ -42,13 +42,22 @@ function parseAddress() {
   };
 }
 
+// Each show() gets a number; if a newer one has started by the time a slow
+// page is ready (the address changed meanwhile), the older one leaves the
+// view alone, so a page never lands on top of the one that's wanted now.
+let showing = 0;
+
 async function show() {
+  const ticket = ++showing;
   const { parts, params } = parseAddress();
   const [page, arg] = parts;
   // not signed in: the front page is the sign-in page
   const landing = !page && !params.get("q") && canSave() && !me();
   const name = landing ? "sign-in" : page || "home";
   document.body.dataset.page = name;
+  // the about page, for someone who isn't signed in: a plain top bar with
+  // the logo, "sign in" and "try the beta" (style.css: body[data-visitor])
+  document.body.toggleAttribute("data-visitor", name === "about" && canSave() && !me());
 
   // light up the icon for this page
   const current = name === "library" && params.get("show") === "queue" ? "queue" : name;
@@ -82,6 +91,7 @@ async function show() {
     console.error(error);
     content = pages.notFound(`Something went wrong: ${error.message}`);
   }
+  if (ticket !== showing) return;       // a newer page is on its way
   // the menu: "profile" and "logout" when signed in, "sign in" when not
   document.getElementById("menu-profile").hidden = !(canSave() && me());
   const account = document.getElementById("menu-account");
@@ -100,6 +110,20 @@ document.getElementById("menu-account").addEventListener("click", async (event) 
   event.preventDefault();
   location.hash = "#/";
   await signOut();
+});
+
+// "try the beta" in the plain top bar: a guest account, then the front page.
+// If the beta is closed, the sign-in page says so.
+document.getElementById("visitor-beta").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  button.disabled = true;
+  try {
+    await signInAsGuest();
+    location.hash = "#/";
+  } catch {
+    location.hash = "#/sign-in";
+  }
+  button.disabled = false;
 });
 
 menuButton.addEventListener("click", (event) => {
