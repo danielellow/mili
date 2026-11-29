@@ -18,7 +18,7 @@
 // about to run out. Nothing here is secret in the website's code: the
 // publishable key only lets Postgres's rules decide.
 
-import { data, applyLibraryChanges } from "./data.js";
+import { data, applyLibraryChanges, loadAdded } from "./data.js";
 
 const SESSION_KEY = "mili.session";
 
@@ -164,6 +164,7 @@ export async function rest(path, { method = "GET", body, prefer, keepalive = fal
 
 export async function loadCollages() {
   if (!canSave()) return;
+  await loadAdded();          // what was added from outside, so the library can hold it too
   await Promise.all([loadRotation(), loadLibrary()]);
   try {
     const rows = await rest("collages?select=id,owner,name,is_public,created_at,updated_at,collage_items(object_id,position,added_at)&order=updated_at.desc");

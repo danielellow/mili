@@ -231,9 +231,18 @@ async function musicbrainz(query: string): Promise<Found[]> {
   const escape = (word: string) => word.replace(/([+\-&|!(){}\[\]^"~*?:\\/])/g, "\\$1");
   const words = normalize(query).split(" ").filter(Boolean);
   const lucene = words.map((w) => `(releasegroup:${escape(w)} OR artist:${escape(w)})`).join(" AND ");
-  const data = await getJson(
-    `https://musicbrainz.org/ws/2/release-group?fmt=json&limit=${PER_SOURCE}&query=${encodeURIComponent(lucene)}`,
-  );
+  const address = `https://musicbrainz.org/ws/2/release-group?fmt=json&limit=${PER_SOURCE}&query=${encodeURIComponent(lucene)}`;
+  let data: any;
+  try {
+    data = await getJson(address);
+  } catch (error) {
+    // MusicBrainz allows about one request a second from each address, and
+    // Supabase's functions share addresses with other projects, so it often
+    // answers 503 ("busy"). Wait a moment and ask once more.
+    if (!/answered 503/.test(String((error as Error)?.message))) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    data = await getJson(address);
+  }
   return (data["release-groups"] || []).map((rg: any, rank: number) => ({
     source: "musicbrainz",
     rank,

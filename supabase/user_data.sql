@@ -8,6 +8,8 @@
 --   gardens         each person's garden (plants and ground marks), one per person
 --   rotation        what each person has on rotation (shown in the top bar)
 --   library_changes what each person queued, collected or took out of the library
+--   added_objects   releases and mixes brought in from outside mili ("add to mili"),
+--                   part of the catalogue for everyone
 --   covers          (a Storage bucket) images uploaded as collage covers
 --
 -- These tables are different from the ones in schema.sql. Those are the
@@ -19,7 +21,8 @@
 -- came from), so a note or collage keeps pointing to the right release.
 --
 -- Who can do what (row level security, checked by Postgres on every request):
---   anyone, signed in or not   reads public notes and public collages
+--   anyone, signed in or not   reads public notes and public collages, and
+--                              what was added from outside
 --   the owner                  reads, writes and deletes their own, public or private
 -- "owner" is the signed-in user (auth.uid()), filled in by Postgres itself.
 --
@@ -113,6 +116,33 @@ create table if not exists public.library_changes (
     primary key (owner, object_id)
 );
 
+-- Added from outside: a release or mix someone brought into mili from the
+-- outside search or a pasted link ("add to mili" on the website). It's part of
+-- the catalogue for everyone, next to what the pipeline loads (public.objects).
+-- Its id is mili's own ID, worked out here from born_from the way the pipeline
+-- does it (the first 12 characters of the SHA-256, macros/object_helpers.sql),
+-- whatever the website sends: the same thing always gets the same ID, here and
+-- in the pipeline. born_from: "musicbrainz:<release group ID>" or
+-- "link:<the link, cleaned>".
+create table if not exists public.added_objects (
+    id          text primary key,
+    born_from   text not null unique
+                check (born_from ~ '^(musicbrainz:[0-9a-f-]{36}|link:\S{3,})$' and length(born_from) <= 500),
+    kind        text not null check (kind in ('release', 'mix')),
+    title       text not null check (length(title) between 1 and 300),
+    artist      text check (length(artist) <= 300),
+    year        integer check (year between 1800 and 2200),
+    type        text check (length(type) <= 30),
+    cover       text check (length(cover) <= 1000),
+    listen      jsonb not null default '[]'::jsonb,  -- [{platform, name, url}], in the platforms' order
+    buy         jsonb not null default '[]'::jsonb,  -- [{platform, name, url, kind}]: Bandcamp, Discogs
+    mix         jsonb,                               -- for a mix: {date, length, uploader}
+    found_on    text check (length(found_on) <= 200), -- where: "musicbrainz, apple_music", "mixcloud", "link" (pasted)
+    added_by    uuid default auth.uid() references auth.users (id) on delete set null,
+    added_at    timestamptz not null default now(),
+    check (octet_length(listen::text) + octet_length(buy::text) + octet_length(coalesce(mix::text, '')) <= 20000)
+);
+
 -- ---------------------------------------------------------------------------
 -- updated_at: kept up to date by Postgres. Adding or removing something in a
 -- collage counts as changing the collage, so recently changed ones come first.
@@ -151,6 +181,19 @@ drop trigger if exists collage_items_touch on public.collage_items;
 create trigger collage_items_touch after insert or update or delete on public.collage_items
     for each row execute function public.mili_touch_collage();
 
+-- added_objects: the id, from born_from (see the table)
+create or replace function public.mili_added_id() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+    new.id := left(encode(sha256(convert_to(new.born_from, 'UTF8')), 'hex'), 12);
+    return new;
+end
+$$;
+
+drop trigger if exists added_objects_id on public.added_objects;
+create trigger added_objects_id before insert or update on public.added_objects
+    for each row execute function public.mili_added_id();
+
 -- ---------------------------------------------------------------------------
 -- Who can do what
 -- (select auth.uid()) is written in brackets so Postgres works it out once
@@ -163,6 +206,20 @@ alter table public.collage_items enable row level security;
 alter table public.gardens enable row level security;
 alter table public.rotation enable row level security;
 alter table public.library_changes enable row level security;
+alter table public.added_objects enable row level security;
+
+-- added from outside: anyone reads it; signed-in people add, as themselves.
+-- Nobody changes or deletes from the website (that's the dashboard's job), so
+-- nothing anyone has collected or written notes on disappears.
+drop policy if exists "anyone reads what was added" on public.added_objects;
+create policy "anyone reads what was added" on public.added_objects
+    for select to anon, authenticated
+    using (true);
+
+drop policy if exists "signed-in people add, as themselves" on public.added_objects;
+create policy "signed-in people add, as themselves" on public.added_objects
+    for insert to authenticated
+    with check (added_by = (select auth.uid()));
 
 -- library changes: yours only
 drop policy if exists "your own library changes" on public.library_changes;
@@ -233,7 +290,9 @@ create policy "change items in your own collages" on public.collage_items
 -- Supabase doesn't hand out access to new tables by itself in this project, so
 -- it's given here: reading to everyone, writing to signed-in people. The
 -- policies above still decide which rows.
-revoke all on public.notes, public.collages, public.collage_items, public.gardens, public.rotation, public.library_changes from anon, authenticated;
+revoke all on public.notes, public.collages, public.collage_items, public.gardens, public.rotation, public.library_changes, public.added_objects from anon, authenticated;
+grant select on public.added_objects to anon, authenticated;
+grant insert on public.added_objects to authenticated;
 grant select, insert, update, delete on public.gardens, public.library_changes to authenticated;
 grant select, insert, delete on public.rotation to authenticated;
 grant select on public.notes, public.collages, public.collage_items to anon;

@@ -1,12 +1,13 @@
 // mili: the pages. Each function returns what goes into <main>.
 
-import { data, getObject, searchLive, searchOutside, findEverywhere, sameArtist, water, normalize, mixDate, mixLength } from "./data.js";
+import { data, getObject, searchLive, searchOutside, findEverywhere, sameArtist, water, normalize, mixDate, mixLength, loadAdded } from "./data.js";
 import { h, mi, cover, byline, list, row, dotKey, availabilityText, availabilityDot } from "./ui.js";
 import { readTheme, saveTheme, DEFAULT_ACCENT } from "./theme.js";
 import { openPalette } from "./palette.js";
 import { notesBlock } from "./notes.js";
 import { collageButton, collageLine, collagePage, profilePage, collageChips, newCollageChip, bringInFileCollages } from "./collages.js";
 import { canSave, me, signIn, signInAsGuest, signOut, userData, collagesWith, onRotation, toggleRotation, setLibraryStatus } from "./account.js";
+import { addToMili, idFor, mixToAdd } from "./outside.js";
 
 // #/collage/<id> and #/profile (the pages themselves are in collages.js)
 export const collage = collagePage;
@@ -61,11 +62,11 @@ export function search(query) {
         : total > found.length ? `${total.toLocaleString("en")} found · showing the first ${found.length}`
           : `${total.toLocaleString("en")} found`;
     const outside = h("div", { class: "outside" });
-    results.replaceChildren(
+    results.replaceChildren(...[      // (an empty spot left out, or it'd show as "null")
       h("p", { class: "count" }, count, h("span", { class: `source ${source}` }, where)),
-      list(found, ""),
+      found.length ? list(found) : null,
       outside,
-    );
+    ].filter(Boolean));
     // outside mili: by itself when mili has nothing (or only near-misses),
     // otherwise on request
     if (data.supabase) {
@@ -91,8 +92,10 @@ export function search(query) {
       return;
     }
     const names = { musicbrainz: "MusicBrainz", apple_music: "Apple Music", deezer: "Deezer", discogs: "Discogs", mixcloud: "Mixcloud" };
+    // "MusicBrainz 10 · Apple Music 10 …"; a source that's busy (MusicBrainz
+    // often is: it answers 503 when asked too often) just says so
     const status = Object.entries(answer.sources || {}).map(([name, s]) =>
-      s.error ? `${names[name] || name}: ${s.error}` : `${names[name] || name} ${s.found}`).join(" · ");
+      s.error ? `${names[name] || name} ${/\b(503|429)\b/.test(s.error) ? "busy" : `(${s.error})`}` : `${names[name] || name} ${s.found}`).join(" · ");
     const shown = (answer.results || []).map((r) => outsideRow(r, names));
     const mixes = (answer.mixes || []).map(outsideMixRow);
     const found = [
@@ -167,7 +170,7 @@ function gettingStarted() {
   h("summary", {}, "getting started", h("a", { class: "info", href: "#/guide", title: "the guide" }, "i")),
   h("ol", {},
     h("li", {}, h("button", { class: "dotted", onclick: () => openPalette() }, "search"), " by pressing ", h("kbd", {}, "/"),
-      " or the ", icon("plus"), " in the top bar, in mili and outside it."),
+      " or the ", icon("plus"), " in the top bar, in mili and outside it, and add what you find outside to mili."),
     h("li", {}, first ? go(`#/release/${first.id}`, "open a release") : "open a release",
       " to listen wherever you like, or ", h("code", {}, "[buy]"), " it."),
     h("li", {}, "the library is a ", go("#/library?show=queue", "queue"), " ", icon("queue"), " and a ",
@@ -190,6 +193,8 @@ function gettingStarted() {
 // ---------------------------------------------------------------------------
 
 export async function release(id) {
+  // something added from outside may still be on its way from Supabase
+  if (!data.byId.has(id) && data.supabase) await loadAdded();
   const light = data.byId.get(id);
   if (!light) return notFound("This release isn't in the catalogue.");
   const obj = await getObject(id);
@@ -319,6 +324,15 @@ export async function release(id) {
 
   const more = sameArtist(light).sort(byYearNewest);
 
+  // brought into mili from outside: from where, and when
+  const addedLine = obj.added
+    ? h("p", { class: "meta" }, [
+      obj.added.found_on === "link" ? "brought into mili from a pasted link"
+        : `brought into mili from outside${obj.added.found_on ? ` · found on ${foundOnNames(obj.added.found_on)}` : ""}`,
+      new Date(obj.added.at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }),
+    ].join(" · "))
+    : null;
+
   return h(
     "section",
     { class: "page" },
@@ -342,10 +356,19 @@ export async function release(id) {
     obj.kind === "mix" ? mixPlayer(obj) : contains(obj),
     versions,
     libraryLine,
+    addedLine,
     collageLine(id),
     more.length ? h("h2", {}, `More by ${obj.artist}`) : null,
     more.length ? list(more) : null,
   );
+}
+
+const SOURCE_NAMES = { musicbrainz: "MusicBrainz", apple_music: "Apple Music", deezer: "Deezer", discogs: "Discogs",
+  mixcloud: "Mixcloud", nts: "NTS", soundcloud: "SoundCloud", spotify: "Spotify", tidal: "Tidal", link: "a pasted link" };
+// "musicbrainz, apple_music" -> "MusicBrainz and Apple Music"
+function foundOnNames(text) {
+  const names = text.split(/,\s*/).filter(Boolean).map((n) => SOURCE_NAMES[n] || n);
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0] || "";
 }
 
 // Only the first three listen links show until "…" is clicked; the rest get
@@ -653,19 +676,78 @@ function outsideRow(r, names) {
     picture.addEventListener("error", () =>
       picture.replaceWith(h("div", { class: "cover placeholder small" }, (r.title || "?").charAt(0).toUpperCase())));
   }
+  // queue, collect and [add to mili]: when it's added, it comes with every
+  // link Odesli finds for it (the ones already filled in, or asked for now)
+  const actions = outsideActions(r.inMili, async () => {
+    let found = [];
+    if (start) {
+      if (!everywhereSeen.has(start.url)) everywhereSeen.set(start.url, findEverywhere(start.url));
+      const answer = await everywhereSeen.get(start.url);
+      if (!answer.error) found = answer.links || [];
+    }
+    return {
+      kind: "release", title: r.title, artist: r.artist, year: r.year, type: r.type, cover: r.cover,
+      links: [...r.sources, ...found],
+      found_on: r.sources.map((s) => s.source).join(", "),
+    };
+  });
+  if (!r.inMili) idFor({ kind: "release", links: r.sources }).then(actions.knownAs, () => {});
+
   const row = h("div", { class: "row outside-row" },
     picture,
     h("div", { class: "row-text" },
       h("div", { class: "row-title" }, r.title, r.type ? h("span", { class: "badge" }, r.type) : null),
       h("div", { class: "byline" }, [r.artist, r.year].filter(Boolean).join(" · "))),
     h("div", { class: "found-in" },
-      r.inMili
-        ? h("a", { class: "in-mili", href: `#/release/${r.inMili}` }, "in mili →")
-        : h("span", { class: "not-yet" }, "not in mili yet"),
+      actions.box,
       links,
       waiting,
       refresh));
   return { row, start, fillIn };
+}
+
+// On a row found outside mili: the queue and collect icons, and [add to mili]
+// (or "in mili →" once it's there). Queue or collect adds it to mili first.
+// Adding makes it a mili object for everyone (outside.js); your queue and
+// collection stay your own. Signed out, they lead to sign in.
+// prepare(): what to add (see addToMili). knownAs(id): it turned out to be in mili.
+function outsideActions(inMili, prepare) {
+  let id = inMili && data.byId.has(inMili) ? inMili : null;
+  const queue = h("button", { class: "act" }, mi("queue"));
+  const collect = h("button", { class: "act" }, mi("collect"));
+  const place = h("span", { class: "outside-place" });
+  const box = h("span", { class: "outside-actions" }, queue, collect, place);
+
+  function draw() {
+    const status = id ? data.inLibrary.get(id)?.status : null;
+    queue.classList.toggle("on", status === "queue");
+    queue.title = status === "queue" ? "in your queue: click to take it out" : id ? "put it in the queue" : "add it to mili, in the queue";
+    collect.classList.toggle("on", status === "collection");
+    collect.title = status === "collection" ? "in your collection: click to take it out" : id ? "add it to the collection" : "add it to mili, in the collection";
+    place.replaceChildren(id
+      ? h("a", { class: "in-mili", href: `#/release/${id}` }, "in mili →")
+      : h("button", { class: "bracket add-to-mili", title: "make it a mili object, with a page of its own", onclick: () => run(null) }, "[add to mili]"));
+  }
+  async function run(status) {
+    if (!me()) { location.hash = `#/sign-in?back=${encodeURIComponent(location.hash)}`; return; }
+    box.classList.add("busy");
+    queue.disabled = collect.disabled = true;
+    place.querySelector("button")?.replaceChildren("[adding…]");
+    try {
+      if (!id) id = await addToMili(await prepare());
+      if (status) await setLibraryStatus(id, status);
+      place.title = "";
+    } catch (error) {
+      place.title = `didn't work: ${error.message}`;
+    }
+    box.classList.remove("busy");
+    queue.disabled = collect.disabled = false;
+    draw();
+  }
+  queue.addEventListener("click", () => run("queue"));
+  collect.addEventListener("click", () => run("collection"));
+  draw();
+  return { box, knownAs: (found) => { if (!id && found && data.byId.has(found)) { id = found; draw(); } } };
 }
 
 // One mix found outside mili (on Mixcloud): artwork, title, DJ, date and
@@ -678,15 +760,16 @@ function outsideMixRow(m) {
     picture.addEventListener("error", () =>
       picture.replaceWith(h("div", { class: "cover placeholder small" }, (m.title || "?").charAt(0).toUpperCase())));
   }
+  const found = mixToAdd(m, "mixcloud");
+  const actions = outsideActions(m.inMili, async () => found);
+  if (!m.inMili) idFor(found).then(actions.knownAs, () => {});
   return h("div", { class: "row outside-row" },
     picture,
     h("div", { class: "row-text" },
       h("div", { class: "row-title" }, m.title, h("span", { class: "badge" }, "mix")),
       h("div", { class: "byline" }, [m.artist, mixDate(m.date), mixLength(m.length)].filter(Boolean).join(" · "))),
     h("div", { class: "found-in" },
-      m.inMili
-        ? h("a", { class: "in-mili", href: `#/release/${m.inMili}` }, "in mili →")
-        : h("span", { class: "not-yet" }, "not in mili yet"),
+      actions.box,
       h("span", { class: "found-links" },
         (m.links || []).map((l) => h("a", { href: l.url, target: "_blank", rel: "noopener" }, `${l.name} ↗`)))));
 }
@@ -1010,7 +1093,8 @@ export function guide() {
     part("searching",
       ["Press ", h("kbd", {}, "/"), " anywhere, or the ", mi("plus", "inline"), " in the top bar, to open the search box. Type a title, an artist or a label: mili searches its catalogue as you type, and finds near-misses too, so a typo still lands."],
       "“search everything” opens a page of results that also looks outside mili: releases on MusicBrainz, Apple Music, Deezer and Discogs, and mixes on Mixcloud, where NTS keeps its shows too. The top releases there fill in every platform they can be heard on.",
-      "Paste a link from Bandcamp, Spotify, Apple Music, Deezer, Tidal, Discogs, MusicBrainz, YouTube, SoundCloud, Mixcloud or NTS to go straight to it. If mili doesn't have it, the box shows what it is and where else it can be heard."),
+      "Paste a link from Bandcamp, Spotify, Apple Music, Deezer, Tidal, Discogs, MusicBrainz, YouTube, SoundCloud, Mixcloud or NTS to go straight to it. If mili doesn't have it, the box shows what it is and where else it can be heard.",
+      ["Something found outside mili can be brought in. [add to mili] on a result (or “add to mili” for a pasted link) makes it a mili object with a page of its own, and its queue ", mi("queue", "inline"), " and collect ", mi("collect", "inline"), " icons put it straight into your library. After that it works like everything else: notes, collages, rotation. What's added is in the catalogue for everyone; your queue and collection stay your own."]),
     part("release pages",
       "Under the title: the artist, the year and the label, from MusicBrainz, or from Apple Music for releases MusicBrainz doesn't know.",
       "Then where the release can be heard, one link per platform: the first three, and “…” for the rest. A small note like “deluxe edition” means the link goes to another version of the same release.",

@@ -23,6 +23,7 @@ export const data = {
   library: { items: [], collages: [] },   // the library you see (applyLibraryChanges)
   inLibrary: new Map(),           // mili ID -> library item (added_on, status, collages)
   libraryFile: [],                // the items in library.json, as exported
+  added: new Map(),               // mili ID -> full object, for what was added from outside (loadAdded)
   platforms: [],
   meta: {},
 };
@@ -60,25 +61,28 @@ export async function loadAll() {
   data.labelInfo = labelInfo || [];
   data.supabase = supabase && supabase.url && supabase.key ? supabase : null;
 
-  for (const obj of index) {
-    data.byId.set(obj.id, obj);
-    // what search looks through, made comparable once, up front
-    obj._search = normalize(`${obj.title} ${obj.artist || ""} ${(obj.labels || []).join(" ")}`);
-    obj._title = normalize(obj.title);
-    obj._artist = normalize(obj.artist);
-    for (const artistId of obj.artist_ids || []) {
-      if (!data.byArtist.has(artistId)) data.byArtist.set(artistId, []);
-      data.byArtist.get(artistId).push(obj);
-    }
-    for (const label of obj.labels || []) {
-      if (!data.byLabel.has(label)) data.byLabel.set(label, []);
-      data.byLabel.get(label).push(obj);
-    }
-  }
+  for (const obj of index) indexObject(obj);
   data.labels = [...data.byLabel.keys()].sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
 
   data.libraryFile = library.items.slice();
   applyLibraryChanges();
+}
+
+// Put one object in the lookups: by ID, by artist, by label, and what search
+// looks through, made comparable once, up front
+function indexObject(obj) {
+  data.byId.set(obj.id, obj);
+  obj._search = normalize(`${obj.title} ${obj.artist || ""} ${(obj.labels || []).join(" ")}`);
+  obj._title = normalize(obj.title);
+  obj._artist = normalize(obj.artist);
+  for (const artistId of obj.artist_ids || []) {
+    if (!data.byArtist.has(artistId)) data.byArtist.set(artistId, []);
+    data.byArtist.get(artistId).push(obj);
+  }
+  for (const label of obj.labels || []) {
+    if (!data.byLabel.has(label)) data.byLabel.set(label, []);
+    data.byLabel.get(label).push(obj);
+  }
 }
 
 // The library you see: the library file (your library, from the pipeline),
@@ -112,6 +116,7 @@ export function applyLibraryChanges(changes = new Map()) {
 // The full version of one object (listen links, buy menu, versions).
 // Each objects/<xx>.json file is loaded once and then kept.
 export async function getObject(id) {
+  if (data.added.has(id)) return data.added.get(id);
   const prefix = id.slice(0, 2);
   if (!cache.has(prefix)) cache.set(prefix, getJson(`data/objects/${prefix}.json`));
   const chunk = await cache.get(prefix);
@@ -170,11 +175,15 @@ export async function searchLive(query, limit = 60) {
     });
     if (!response.ok) throw new Error(`Supabase answered ${response.status}`);
     const rows = await response.json();
+    // what was added from outside isn't in Supabase's search yet: it's
+    // searched here, and comes first
+    const ids = new Set(rows.map((row) => row.id));
+    const added = searchAdded(query).filter((o) => !ids.has(o.id));
     return {
-      total: rows.length ? Number(rows[0].total) : 0,
+      total: (rows.length ? Number(rows[0].total) : 0) + added.length,
       // use the object the site already knows when it can, so covers and
       // library marks work the same; otherwise the row from Supabase itself
-      results: rows.map((row) => data.byId.get(row.id) || row),
+      results: [...added, ...rows.map((row) => data.byId.get(row.id) || row)].slice(0, limit),
       close: rows.some((row) => row.close_match),
       source: "supabase",
       ms: Math.round(performance.now() - started),
@@ -189,6 +198,114 @@ export async function searchLive(query, limit = 60) {
   } finally {
     clearTimeout(timer);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Added from outside: releases and mixes someone brought into mili from the
+// outside search or a pasted link ("add to mili", outside.js). They're kept in
+// Supabase (added_objects, in supabase/user_data.sql) and join the catalogue
+// here, so their pages, the library, collages and notes work as for the rest.
+// ---------------------------------------------------------------------------
+
+// mili's own ID: the first 12 characters of the SHA-256 of what the object was
+// born from, as in macros/object_helpers.sql ("musicbrainz:<release group ID>",
+// or "link:<cleaned link>")
+export async function miliIdFor(bornFrom) {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bornFrom));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
+
+// A link cleaned the way the pipeline cleans it (normalize_url in
+// macros/object_helpers.sql): without the #… and ?… tails (YouTube keeps its
+// ?v=…), lowercase, without "https://www." and without a last "/"
+export function normalizeUrl(link) {
+  let u = String(link || "");
+  u = /youtube\.com|youtu\.be/.test(u) ? u.split("#")[0] : u.split("#")[0].split("?")[0];
+  return u.toLowerCase().replace(/^https?:\/\/(www\.)?/, "").replace(/\/+$/, "");
+}
+
+const STREAMING = new Set(["apple_music", "youtube_music", "tidal", "qobuz", "deezer", "spotify", "amazon_music", "pandora"]);
+
+// where it can be heard, as in gold_site_objects
+function availabilityOf(kind, listen) {
+  if (kind === "mix") return "mix";
+  if (!listen.length) return "nowhere";
+  const bandcamp = listen.some((l) => l.platform === "bandcamp");
+  const streaming = listen.some((l) => STREAMING.has(l.platform));
+  return bandcamp && streaming ? "bandcamp_and_streaming" : streaming ? "streaming_only" : bandcamp ? "bandcamp_only" : "elsewhere";
+}
+
+// The artist page it belongs on: the same as a release in mili by that same
+// artist alone, or "name:<cleaned name>" like the pipeline's own
+function artistIdsFor(name) {
+  const key = normalize(name);
+  if (!key) return [];
+  const same = data.index.find((o) => !o.added && o.artist_ids?.length === 1 && o._artist === key);
+  return same ? same.artist_ids.slice() : [`name:${key.replace(/ /g, "-")}`];
+}
+
+// Rows from added_objects into the catalogue (only those it doesn't have:
+// once the pipeline has something itself, its own version is used)
+export function mergeAdded(rows) {
+  for (const row of rows || []) {
+    if (!row?.id || data.byId.has(row.id)) continue;
+    const listen = row.listen || [];
+    const bandcamp = listen.find((l) => l.platform === "bandcamp");
+    const light = {
+      id: row.id,
+      kind: row.kind,
+      title: row.title,
+      artist: row.artist || null,
+      artist_ids: artistIdsFor(row.artist),
+      type: row.type || null,
+      year: row.year || null,
+      labels: [],
+      cover: row.cover || null,
+      genres: [],
+      availability: availabilityOf(row.kind, listen),
+      versions_total: 0,
+      bandcamp_page: bandcamp ? (bandcamp.url.match(/^https?:\/\/([^./]+)\.bandcamp\.com/) || [])[1] || null : null,
+      added: { at: row.added_at || new Date().toISOString(), found_on: row.found_on || null },
+    };
+    data.index.push(light);
+    indexObject(light);
+    data.added.set(row.id, { ...light, listen, buy: row.buy || [], versions: [], tracks: [], mix: row.mix || null });
+  }
+}
+
+// What was added from outside, from Supabase: once per visit (again after a failure)
+let addedLoading = null;
+export function loadAdded() {
+  if (!data.supabase) return Promise.resolve();
+  if (!addedLoading) {
+    addedLoading = (async () => {
+      const { url, key } = data.supabase;
+      const headers = { apikey: key };
+      if (!key.startsWith("sb_publishable_")) headers.Authorization = `Bearer ${key}`;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      try {
+        const response = await fetch(`${url}/rest/v1/added_objects?select=id,kind,title,artist,year,type,cover,listen,buy,mix,found_on,added_at&order=added_at.desc`,
+          { headers, signal: controller.signal });
+        if (!response.ok) throw new Error(`answered ${response.status}`);
+        mergeAdded(await response.json());
+      } finally {
+        clearTimeout(timer);
+      }
+    })().catch((error) => {
+      console.warn(`Added from outside: couldn't load (${error.message})`);
+      addedLoading = null;          // try again next time
+    });
+  }
+  return addedLoading;
+}
+
+// search() for what was added from outside only
+function searchAdded(query) {
+  const words = normalize(query).split(" ").filter(Boolean);
+  if (!words.length) return [];
+  return [...data.added.keys()].map((id) => data.byId.get(id))
+    .filter((o) => o && words.every((w) => o._search.includes(w)));
 }
 
 // Search outside mili: asks the search-outside function at Supabase (see

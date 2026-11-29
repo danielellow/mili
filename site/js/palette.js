@@ -7,11 +7,13 @@
 //     outside mili (MusicBrainz, Apple Music, Deezer, Discogs)
 // Pasting a link (Bandcamp, Spotify, Apple Music, Deezer, Tidal, Discogs,
 // MusicBrainz, YouTube …) opens that release if mili has it; if not, it shows
-// what the link is and where else it can be heard.
+// what the link is and where else it can be heard, and "add to mili".
 // ↑ ↓ choose, Enter opens, Esc closes.
 
-import { data, normalize, searchLive, findEverywhere, lookUpMix, mixDate, mixLength, findInMili } from "./data.js";
+import { data, normalize, searchLive, findEverywhere, lookUpMix, mixDate, mixLength, findInMili, miliIdFor } from "./data.js";
 import { h } from "./ui.js";
+import { me } from "./account.js";
+import { addToMili, idFor, mixToAdd } from "./outside.js";
 
 const PLACES = [
   { name: "home", href: "#/", words: "home start labels" },
@@ -162,11 +164,24 @@ function linkKey(url) {
   return u.replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "").replace(/\/$/, "");
 }
 
-// mili's own ID for a MusicBrainz album: the first 12 characters of the
-// SHA-256 of "musicbrainz:<release-group ID>" (as in macros/object_helpers.sql)
-async function miliIdFor(bornFrom) {
-  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(bornFrom));
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+// "add to mili" for a pasted link mili doesn't have: makes it a mili object
+// (outside.js) and opens its page. Signed out, it goes to sign in first.
+function addRow(found) {
+  return {
+    title: "add to mili",
+    sub: me() ? "make it a mili object with a page of its own, then queue it, collect it or add it to a collage"
+      : "sign in first",
+    action: "+",
+    kind: "add",
+    run: async () => {
+      if (!me()) { location.hash = "#/sign-in"; return; }
+      try {
+        location.hash = `#/release/${await addToMili(found)}`;
+      } catch (error) {
+        console.warn(`add to mili: ${error.message}`);
+      }
+    },
+  };
 }
 
 async function lookUpLink(url) {
@@ -200,12 +215,15 @@ async function lookUpLink(url) {
   // a mix that isn't in mili: ask SoundCloud, Mixcloud or NTS what it is
   if (/soundcloud\.com|mixcloud\.com|nts\.live/i.test(url) && data.supabase) {
     const mix = await lookUpMix(url);
-    const known = !mix.error && findInMili(mix.artist, mix.title);
+    const found = !mix.error && mix.title ? mixToAdd({ ...mix, url: mix.url || url }, "link") : null;
+    const sameId = found ? await idFor(found).catch(() => null) : null;
+    const known = (sameId && data.byId.has(sameId) && sameId) || (!mix.error && findInMili(mix.artist, mix.title));
     if (known) return open(known, "in mili");
-    if (!mix.error && mix.title) {
+    if (found) {
       return [
         { title: mix.title, sub: [mix.artist, mixDate(mix.date), mixLength(mix.length), "not in mili yet"].filter(Boolean).join(" · "),
           cover: mix.cover ?? null, kind: "quiet", action: "mix" },
+        addRow(found),
         ...(mix.links || []).map((l) => ({ title: l.name, href: l.url, external: true, action: "listen ↗" })),
       ];
     }
@@ -223,8 +241,16 @@ async function lookUpLink(url) {
     const answer = await findEverywhere(url);
     if (!answer.error && (answer.links || []).length) {
       const title = answer.title || "this release";
+      const found = {
+        kind: "release", title, artist: answer.artist || null, cover: answer.cover || null,
+        links: [...answer.links, { url }], found_on: "link",
+      };
+      const sameId = await idFor(found).catch(() => null);
+      const known = (sameId && data.byId.has(sameId) && sameId) || findInMili(answer.artist, title);
+      if (known) return open(known, "in mili");
       return [
         { title, sub: [answer.artist, "not in mili yet"].filter(Boolean).join(" · "), cover: answer.cover ?? null, kind: "quiet", action: "" },
+        addRow(found),
         ...answer.links.map((l) => ({ title: l.name, href: l.url, external: true, action: "listen ↗" })),
       ];
     }

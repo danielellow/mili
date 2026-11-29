@@ -87,6 +87,10 @@ main { min-height: 70vh; }
 .page { max-width: 64rem; margin: 0 auto; padding: 4.2rem 2.2rem 5rem; }
 .loading, .empty { font-family: var(--mono); color: var(--dim); padding: 3rem 2rem; text-align: center; }
 .count, .meta, .versions { font-family: var(--mono); font-size: 0.86rem; color: var(--dim); line-height: 1.7; }
+/* the grey "where from" note sits on the right of a count line; when it's too
+   long to fit beside the count, it moves to a line of its own, and the line
+   grows to hold it (flow-root), so nothing below gets squeezed beside it */
+.count { display: flow-root; }
 .count .source { float: right; color: var(--faint); }
 .count .source.supabase::before { content: "● "; color: var(--accent); }
 .intro { font-size: 1.2rem; line-height: 1.55; max-width: 40rem; color: var(--dim); margin: 0 0 2rem; }
@@ -182,7 +186,7 @@ a.act:hover { color: var(--text); }
 
 /* ---- lists ------------------------------------------------------------ */
 
-.list { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.list { display: flex; flex-direction: column; border-top: 1px solid var(--line); clear: both; }
 .row { display: flex; align-items: center; gap: 1.1rem; padding: 0.8rem 0.4rem; border-bottom: 1px solid var(--line); }
 .row:hover { background: var(--panel); }
 .row-text { min-width: 0; flex: 1; }
@@ -199,6 +203,14 @@ a.act:hover { color: var(--text); }
             font-family: var(--mono); font-size: 0.8rem; color: var(--dim); }
 .found-in a:hover { color: var(--accent); }
 .found-in .not-yet { color: var(--faint); }
+/* queue, collect and [add to mili] on a row found outside mili (pages.js: outsideActions) */
+.outside-actions { flex-basis: 100%; display: flex; justify-content: flex-end; align-items: center; gap: 0.9rem; }
+.outside-actions .act, .outside-actions .act .mi { width: 18px; height: 18px; }
+.outside-actions .act:hover { color: var(--text); }
+.outside-actions .act.on:hover { color: var(--accent); }
+.outside-actions.busy { opacity: 0.5; }
+.found-in .add-to-mili { font-family: var(--mono); font-size: 0.8rem; color: var(--dim); }
+.found-in .add-to-mili:hover { color: var(--text); }
 .found-in .in-mili { color: var(--accent); }
 .found-links { display: contents; }
 .found-in .finding { color: var(--faint); animation: breathe 1.2s ease-in-out infinite; }

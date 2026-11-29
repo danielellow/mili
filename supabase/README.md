@@ -52,7 +52,13 @@ tables of their own (`user_data.sql`): `notes`, `collages`, `collage_items`,
 top bar) and `library_changes` (what each person queued, collected or took out
 with the icons on a release page: the library they see is the pipeline's
 library with these changes on top); gardens, rotation and library changes are
-only readable by their owner. A thing
+only readable by their owner. `added_objects` holds what people brought in
+from the outside search or a pasted link (**add to mili**): it's part of the
+catalogue for everyone, anyone can read it, signed-in people can add to it,
+and nobody can change or delete it from the website (do that in the Table
+Editor if something shouldn't be there). Its `id` is worked out by Postgres
+from `born_from`, the same way the pipeline makes mili IDs, so the same
+release always gets the same ID. A thing
 can have several notes, and an item in a collage can have notes of its own
 (about = `collage:<collage id>:<mili ID>`). Covers people upload for their
 collages go in a public Storage bucket, `covers`, in a folder per person; the
