@@ -163,8 +163,9 @@ a.act:hover { color: var(--text); }
 .track .length { font-family: var(--mono); font-size: 0.78rem; color: var(--faint); }
 .disc { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase;
         color: var(--dim); margin: 1.4rem 0 0.4rem 0.4rem; }
-/* Bandcamp's slim player: one line, 42 px high (its own fixed height) */
-.bandcamp-player { display: block; width: 100%; max-width: 36rem; height: 42px; border: 0; }
+/* Bandcamp's player: never wider than its own 700 px (past that, a white strip
+   shows beside it); the height is set per release (pages.js: bandcampPlayer) */
+.bandcamp-player { display: block; width: 100%; max-width: 700px; border: 0; }
 .mix-player { display: block; width: 100%; border: 0; }
 .mix-player.mixcloud { height: 120px; }
 .mix-player.soundcloud { height: 166px; }

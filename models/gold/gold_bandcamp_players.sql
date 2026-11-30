@@ -1,8 +1,8 @@
 -- GOLD (for the app): what Bandcamp's own embedded player needs for a release:
 -- "album=<Bandcamp ID>" or "track=<Bandcamp ID>".
--- The site shows the player on releases that have no track list of their own
--- (gold_object_tracks), mostly Bandcamp-only ones. The player is Bandcamp's
--- official way to put a release on another site; it shows the songs and plays them.
+-- The site shows the player, with the whole release in it, on every release
+-- that has one. The player is Bandcamp's official way to put a release on
+-- another site; it shows the songs and plays them.
 --
 -- The IDs come from your collection page and from the labels' Bandcamp pages.
 

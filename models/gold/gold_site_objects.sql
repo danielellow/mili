@@ -103,6 +103,7 @@ select
     coalesce(a.artist_ids, []::varchar[]) as artist_ids,
     coalesce(o.work_type, d.type) as type,          -- album, ep, single ... or empty
     coalesce(o.first_release_year, d.year) as year,
+    d.track_count,                                  -- songs on it, from Apple (sizes Bandcamp's player)
     coalesce(lb.labels, case when d.label is not null then [d.label] end, []::varchar[]) as labels,
     o.cover_url as cover,
     coalesce(string_split(o.top_genres, ', '), []::varchar[]) as genres,

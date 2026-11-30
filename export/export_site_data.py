@@ -166,14 +166,15 @@ def main():
     write_json(OUT_DIR / "index.json", index, args.pretty)
 
     # 2. objects/<xx>.json: the full version, grouped by the first two characters of the ID,
-    #    with the songs (when we know them) and Bandcamp's player (when there are none)
+    #    with the songs (when we know them) and Bandcamp's player (when there is one:
+    #    the release page shows the whole release in it, songs and all)
     songs = defaultdict(list)
     for track in tracks:
         songs[track.pop("object_id")].append(track)
     chunks = defaultdict(dict)
     for obj in objects:
         obj["tracks"] = songs.get(obj["id"], [])
-        obj["bandcamp_player"] = None if obj["tracks"] else players.get(obj["id"])
+        obj["bandcamp_player"] = players.get(obj["id"])
         chunks[obj["id"][:2]][obj["id"]] = obj
     for prefix, chunk in chunks.items():
         write_json(OUT_DIR / "objects" / f"{prefix}.json", chunk, args.pretty)

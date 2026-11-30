@@ -18,6 +18,8 @@
 --           line only names the artist ("℗ 2026 Fergus Jones"): that's
 --           self-released, not a label. When it's one of mili's own labels
 --           ("Warp Records" for Warp), mili's name for it is used.
+--   track_count  how many songs Apple lists on the album (the website sizes
+--           Bandcamp's player with it, so the whole track list fits)
 --   type    from the album's name on Apple: "Untitled - EP" -> ep,
 --           "… - Single" -> single, otherwise album. Only used when gold_objects
 --           doesn't know the type (a song bought on its own stays a track).
@@ -29,6 +31,7 @@ with album_lookups as (
         nullif(left(r ->> '$.releaseDate', 10), '') as release_date,
         nullif(r ->> '$.copyright', '') as copyright,
         nullif(r ->> '$.collectionName', '') as album_title,
+        try_cast(r ->> '$.trackCount' as integer) as track_count,
         1 as preference
     from (
         select *
@@ -47,6 +50,7 @@ name_search as (
         m.apple_release_date as release_date,
         m.apple_copyright as copyright,
         m.apple_album_title as album_title,
+        m.apple_track_count as track_count,
         2 as preference
     from {{ ref('silver_apple_library_matches') }} m
     join {{ ref('gold_objects') }} o
@@ -70,7 +74,8 @@ picked as (
         object_id,
         arg_min(release_date, preference) filter (where release_date is not null) as release_date,
         arg_min(copyright, preference) filter (where copyright is not null) as copyright,
-        arg_min(album_title, preference) filter (where album_title is not null) as album_title
+        arg_min(album_title, preference) filter (where album_title is not null) as album_title,
+        arg_min(track_count, preference) filter (where track_count > 0) as track_count
     from answers
     group by 1
 
@@ -128,7 +133,8 @@ named as (
             when album_title is not null then 'album'
         end as type,
         copyright,              -- as Apple wrote it, to check the label against
-        album_title
+        album_title,
+        track_count
     from holders
 
 ),
@@ -151,7 +157,8 @@ select
     coalesce(m.label, n.label) as label,
     n.type,
     n.copyright,              -- as Apple wrote it, to check the label against
-    n.album_title
+    n.album_title,
+    n.track_count
 from named n
 left join mili_labels m
     on m.label_key = regexp_replace({{ normalize_title('n.label') }}, '\s+(records?|recordings?|recording co|recording company|music|intl|international)$', '')

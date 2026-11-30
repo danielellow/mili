@@ -52,7 +52,8 @@ candidates as (
         -- name ("Untitled - EP") and copyright line ("℗ 2026 FELT"). Songs have no
         -- copyright line in Apple's answer, only the album they're on.
         nullif(c ->> '$.collectionName', '') as apple_album_title,
-        nullif(c ->> '$.copyright', '') as apple_copyright
+        nullif(c ->> '$.copyright', '') as apple_copyright,
+        try_cast(c ->> '$.trackCount' as integer) as apple_track_count   -- songs on the album
     from latest l,
         unnest(json_extract(l.response, '$.results[*]')) as t(c)
     where c ->> '$.wrapperType' in ('collection', 'track')
@@ -119,6 +120,7 @@ select
     b.apple_release_date,
     b.apple_album_title,
     b.apple_copyright,
+    b.apple_track_count,
     b.url,
     round(b.title_similarity, 3) as title_similarity,
     round(b.artist_similarity, 3) as artist_similarity,

@@ -474,51 +474,63 @@ function mixPlayer(obj) {
     player);
 }
 
-// "contains 8": the songs on a release, each with the cover, title and artist,
-// and the length on the right. Releases with more than one disc get a small
-// "disc 2" between the discs. Releases without a track list of their own, but
-// with a Bandcamp ID, have Bandcamp's slim player instead ("listen here").
+// What's on a release. When Bandcamp's player is there, the whole release
+// plays in it, with its list of songs ("contains 8"). Otherwise mili's own
+// list: each song with the cover, title and artist, and the length on the
+// right; releases with more than one disc get a small "disc 2" between them.
 function contains(obj) {
+  if (obj.bandcamp_player) return bandcampPlayer(obj);
   const tracks = obj.tracks || [];
-  if (tracks.length) {
-    const discs = new Set(tracks.map((t) => t.disc)).size;
-    return h("div", { class: "contains" },
-      h("h3", {}, "contains", h("span", { class: "n" }, tracks.length)),
-      h("div", { class: "tracks" },
-        tracks.map((t, i) => [
-          discs > 1 && (i === 0 || t.disc !== tracks[i - 1].disc)
-            ? h("p", { class: "disc" }, `disc ${t.disc}`) : null,
-          h("div", { class: "track" },
-            cover(obj, "small"),
-            h("div", { class: "row-text" },
-              h("div", { class: "row-title" }, t.title),
-              h("div", { class: "track-artist" }, t.artist || obj.artist || "")),
-            t.length_ms ? h("span", { class: "length" }, duration(t.length_ms)) : null),
-        ])));
-  }
-  if (obj.bandcamp_player) {
-    // Bandcamp's own player, the slim one: a single line in the site's colours
-    // (the cover is already at the top of the page)
-    const theme = readTheme();
-    const src = "https://bandcamp.com/EmbeddedPlayer/" + [
-      obj.bandcamp_player,
-      "size=small",
-      `bgcol=${theme.dark ? "0b0b0b" : "ffffff"}`,
-      `linkcol=${theme.accent.replace("#", "")}`,
-      "artwork=none",
-      "transparent=true",
-    ].join("/") + "/";
-    return h("div", { class: "contains" },
-      h("h3", {}, "listen here"),
-      h("iframe", {
-        class: "bandcamp-player",
-        src,
-        title: `${obj.title} on Bandcamp`,
-        loading: "lazy",
-        seamless: "",
-      }));
-  }
-  return null;
+  if (!tracks.length) return null;
+  const discs = new Set(tracks.map((t) => t.disc)).size;
+  return h("div", { class: "contains" },
+    h("h3", {}, "contains", h("span", { class: "n" }, tracks.length)),
+    h("div", { class: "tracks" },
+      tracks.map((t, i) => [
+        discs > 1 && (i === 0 || t.disc !== tracks[i - 1].disc)
+          ? h("p", { class: "disc" }, `disc ${t.disc}`) : null,
+        h("div", { class: "track" },
+          cover(obj, "small"),
+          h("div", { class: "row-text" },
+            h("div", { class: "row-title" }, t.title),
+            h("div", { class: "track-artist" }, t.artist || obj.artist || "")),
+          t.length_ms ? h("span", { class: "length" }, duration(t.length_ms)) : null),
+      ])));
+}
+
+// Bandcamp's own player for the whole release, in its standard size: the
+// title and play buttons on top, then every song. Bandcamp doesn't say how
+// tall its list is, so the height comes from the number of songs (mili's
+// list, or Apple's count): about 33 px a song under 142 px for the top. Past
+// 15 songs the list scrolls inside the player. When the number isn't known,
+// only the top part shows; its ⏮ ⏭ buttons still go through the whole release.
+const BANDCAMP_TOP = 142;
+const BANDCAMP_SONG = 33;
+function bandcampPlayer(obj) {
+  const theme = readTheme();
+  const isAlbum = obj.bandcamp_player.startsWith("album=");
+  const songs = isAlbum ? (obj.tracks?.length || obj.track_count || 0) : 1;
+  const withList = isAlbum && songs > 1;
+  const src = "https://bandcamp.com/EmbeddedPlayer/" + [
+    obj.bandcamp_player,
+    "size=large",
+    `bgcol=${theme.dark ? "333333" : "ffffff"}`,      // Bandcamp's own dark or light
+    `linkcol=${theme.accent.replace("#", "")}`,
+    "artwork=none",                                    // the cover is already at the top
+    `tracklist=${withList}`,
+    "transparent=true",
+  ].join("/") + "/";
+  const height = withList ? BANDCAMP_TOP + BANDCAMP_SONG * Math.min(songs, 15) : 120;
+  return h("div", { class: "contains" },
+    withList ? h("h3", {}, "contains", h("span", { class: "n" }, songs)) : h("h3", {}, "listen here"),
+    h("iframe", {
+      class: "bandcamp-player",
+      src,
+      style: `height:${height}px`,
+      title: `${obj.title} on Bandcamp`,
+      loading: "lazy",
+      seamless: "",
+    }));
 }
 
 // 241000 milliseconds -> "4:01"; over an hour -> "1:02:03"
