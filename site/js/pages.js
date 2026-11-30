@@ -978,7 +978,7 @@ export function signInPage(params) {
   const back = params.get("back") || "#/";
   const page = h("section", { class: "page sign-in-page" },
     h("a", { href: "#/", class: "sign-in-word", "aria-label": "mili" }, mi("wordmark")));
-  const links = h("p", { class: "sign-in-links" }, h("a", { href: "#/about" }, "what is mili"));
+  const links = h("p", { class: "sign-in-links" }, h("a", { href: "#/about" }, "what is mili?"));
 
   if (!canSave()) {
     page.append(h("p", { class: "help" }, "Signing in needs the live database (supabase.json)."), links);
@@ -1055,7 +1055,10 @@ export async function aboutPage() {
 // paragraphs, lists (- ), links [words](https://…), **bold**, and pictures:
 // ![what it shows](about.jpg) on a line of its own, with an optional caption
 // on the line right under it. A video (.mp4, .webm) the same way plays like a
-// GIF: by itself, silent, round and round. Built as elements, not pasted in as HTML.
+// GIF: by itself, silent, round and round. ![…](drawing.png "graphic") is a
+// drawing in white on see-through: smaller, in the middle, and drawn in black
+// in the light theme. Bold can hold a link: **… [via email](mailto:…).**
+// Built as elements, not pasted in as HTML.
 function markdown(text) {
   const inline = (line) => {
     const parts = [];
@@ -1067,7 +1070,7 @@ function markdown(text) {
         const external = /^https?:/i.test(found[2]);
         parts.push(h("a", { href: found[2], target: external ? "_blank" : null, rel: external ? "noopener" : null }, found[1]));
       } else {
-        parts.push(h("b", {}, found[3]));
+        parts.push(h("b", {}, inline(found[3])));
       }
       last = found.index + found[0].length;
     }
@@ -1078,7 +1081,7 @@ function markdown(text) {
   for (const chunk of text.replace(/\r/g, "").split(/\n\s*\n/)) {
     const lines = chunk.split("\n").filter((l) => l.trim());
     if (!lines.length) continue;
-    const picture = lines[0].trim().match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
+    const picture = lines[0].trim().match(/^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)$/);
     if (picture) {
       let shown;
       if (/\.(mp4|webm|mov)$/i.test(picture[2])) {
@@ -1089,7 +1092,7 @@ function markdown(text) {
       } else {
         shown = h("img", { src: picture[2], alt: picture[1], loading: "lazy" });
       }
-      blocks.push(h("figure", {},
+      blocks.push(h("figure", { class: picture[3] === "graphic" ? "graphic" : null },
         shown,
         lines.length > 1 ? h("figcaption", {}, inline(lines.slice(1).join(" "))) : null));
     } else if (lines.every((l) => /^\s*- /.test(l))) {

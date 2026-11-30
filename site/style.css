@@ -690,7 +690,7 @@ body[data-page="sign-in"] header.top { display: none; }
 .sign-in .note-button.beta:hover:not(:disabled) { color: var(--text); }
 .sign-in-problem { margin: 0.9rem 0 0; min-height: 1em; }
 .sign-in-links { margin: 1.4rem 0 0; font-size: 0.95rem; }
-.sign-in-links a { color: var(--dim); text-decoration: underline dotted; text-underline-offset: 4px; }
+.sign-in-links a { color: var(--dim); }
 .sign-in-links a:hover { color: var(--text); }
 a.note-button { display: inline-block; }
 
@@ -701,6 +701,11 @@ a.note-button { display: inline-block; }
 .about figure { margin: 0.6rem 0 2rem; }
 .about figure img, .about figure video { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--panel); }
 .about figure:first-child { margin-top: 0; }
+/* a drawing in white on see-through (about.md: "graphic"): smaller, in the
+   middle; in the light theme the white turns black */
+.about figure.graphic { margin: 2.4rem 0 2.8rem; text-align: center; }
+.about figure.graphic img { display: inline-block; width: 68%; background: none; border-radius: 0; }
+:root[data-theme="light"] .about figure.graphic img { filter: invert(1); }
 .about .sign-in-links { font-size: 0.95rem; margin: 2.8rem 0 0; }
 
 /* the about page for someone who isn't signed in: the logo on the left,
@@ -715,7 +720,18 @@ body[data-visitor] header.top { border-bottom-color: transparent; }
 .about figure video { border-radius: 0; background: none; }
 :root[data-theme="dark"] .about figure video { mix-blend-mode: lighten; }
 .about figcaption { font-family: var(--mono); font-size: 0.82rem; color: var(--dim); margin-top: 0.7rem; line-height: 1.6; }
-.about a { text-decoration: underline dotted; text-underline-offset: 4px; }
+/* the dotted line under "what is mili?", "back to sign in" and the about
+   page's links: round dots spread evenly from the first letter to the last
+   (the browser's own dotted underline runs past the ends) */
+.sign-in-links a, .about a {
+  text-decoration: none;
+  background-image: radial-gradient(circle, currentColor 0.8px, transparent 1.2px);
+  background-size: 4px 3px;
+  background-repeat: space no-repeat;
+  background-position: 0 100%;
+  padding-bottom: 4px;
+}
+.about a { white-space: nowrap; }     /* "via email" stays on one line, dots and all */
 
 /* ---- rotation: covers in the top bar, and the folding list on home ---- */
 
