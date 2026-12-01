@@ -58,6 +58,7 @@ the site searches in the browser instead, and the results page says so.
 - `js/account.js`: signing in, and saving notes and collages in Supabase
 - `js/notes.js`: the note on a release, mix or collage (the pencil)
 - `js/collages.js`: collages: adding to them, and the collage page
+- `js/outside.js`: what the search found outside mili, and adding it to mili
 - `about.md`: the "what is mili" page (#/about). Write it like a plain text
   file: an empty line starts a new paragraph, "# " makes a heading, "- " a list,
   [words](https://…) a link and **words** bold.
@@ -69,9 +70,10 @@ the site searches in the browser instead, and the results page says so.
 
 ## Publishing your garden
 
-The garden is kept in the browser you made it in. To show it on the published
-site, press **save** in the garden, which downloads `garden.json`, and put that
-file in `site/data/`. Visitors who haven't started their own garden see yours.
+Signed in, your garden is saved to your account in Supabase, so it's the same on
+every device. Not signed in, it's kept in the browser you made it in. To show a
+garden to visitors on the published site, press **save** in the garden, which
+downloads `garden.json`, and put that file in `site/data/`.
 
 ## Notes and collages
 

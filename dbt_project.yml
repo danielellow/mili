@@ -1,5 +1,6 @@
 # The dbt project for mili.
-# dbt turns the raw MusicBrainz files into clean tables, in three layers:
+# dbt turns the raw files the ingest scripts saved (MusicBrainz, the platforms,
+# Bandcamp, Discogs, mixes) into clean tables, in three layers:
 #   bronze = raw data, just made readable as rows
 #   silver = cleaned, one row per thing (release, album, link ...)
 #   gold   = the finished tables the app and the analysis read from

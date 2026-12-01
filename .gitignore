@@ -8,8 +8,9 @@ __pycache__/
 # Downloaded data (it can always be fetched again)
 /data/
 
-# Mac system files
+# Mac system files, and your own editor settings
 .DS_Store
+.vscode/
 
 # dbt's working folders (rebuilt every run)
 target/
