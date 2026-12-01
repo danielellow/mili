@@ -53,6 +53,15 @@ input { font: inherit; color: var(--text); }
 }
 .mi.small { width: 13px; height: 13px; margin-right: 0.45rem; position: relative; top: -1px; }
 
+/* an icon's name, shown under it on hover (ui.js: iconLabels) */
+.icon-label {
+  position: fixed; z-index: 60; pointer-events: none; white-space: nowrap;
+  font-family: var(--mono); font-size: 0.72rem; color: var(--text);
+  background: var(--bg); border: 1px solid var(--line); border-radius: 4px;
+  padding: 0.2rem 0.5rem;
+}
+.icon-label[hidden] { display: none; }
+
 /* ---- top bar ---------------------------------------------------------- */
 
 .top {

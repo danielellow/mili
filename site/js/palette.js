@@ -255,8 +255,27 @@ async function lookUpLink(url) {
       ];
     }
   }
+  // mili couldn't work out what the link is (Bandcamp, for one, can't be
+  // asked): search outside mili for the words in it instead, where
+  // [add to mili] is
+  const words = wordsInLink(url);
   return [
     { title: "not in mili yet", sub: "mili doesn't have a release with this link", kind: "quiet", action: "" },
+    words ? {
+      title: `search outside mili for “${words}”`, sub: "find it there, then add it to mili",
+      href: `#/search?q=${encodeURIComponent(words)}&outside=1`, action: "search",
+    } : null,
     { title: "open the link", sub: url, href: url, external: true, action: "↗" },
-  ];
+  ].filter(Boolean);
+}
+
+// The words in a link that name the release:
+// "https://floatingpoints.bandcamp.com/album/promises" -> "promises",
+// "https://soundcloud.com/year0001/goldenhour" -> "goldenhour".
+// The last part of the address with letters in it, "-" and "_" as spaces.
+function wordsInLink(url) {
+  let parts;
+  try { parts = new URL(url).pathname.split("/").filter(Boolean).map(decodeURIComponent); } catch { return ""; }
+  const named = parts.reverse().find((p) => /[a-z]/i.test(p) && !/^(album|track|release|master|sets|music|watch|playlist|embed|browse|shorts|episodes|shows)$/i.test(p) && !/^[a-z0-9]{16,}$/i.test(p));
+  return named ? named.replace(/[-_+]+/g, " ").replace(/\.[a-z0-9]+$/i, "").trim() : "";
 }

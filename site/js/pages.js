@@ -33,7 +33,7 @@ const byYearNewest = (a, b) => (b.year || 0) - (a.year || 0) || a.title.localeCo
 // The results page: what "search everything" in the search box opens.
 // Everything in mili that matches, and, when mili has nothing (or only
 // near-misses), what MusicBrainz, Apple Music, Deezer and Discogs have.
-export function search(query) {
+export function search(query, { outside: lookOutside = false } = {}) {
   const results = h("div", { class: "results" });
 
   // results under the search box, updated as you type (the box keeps its focus)
@@ -70,7 +70,9 @@ export function search(query) {
     // outside mili: by itself when mili has nothing (or only near-misses),
     // otherwise on request
     if (data.supabase) {
-      if (total === 0 || close) {
+      if (lookOutside) {
+        showOutside(q, outside, ticket);           // asked for from a pasted link: straight away
+      } else if (total === 0 || close) {
         // wait until typing has paused, so half-typed words aren't searched
         setTimeout(() => { if (ticket === latest) showOutside(q, outside, ticket); }, 700);
       } else {

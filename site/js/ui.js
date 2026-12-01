@@ -131,3 +131,61 @@ export function dotKey() {
       h("span", {}, h("span", { class: `dot ${key}` }), text)),
   );
 }
+
+// Labels for the dot icons: an icon's name shows straight away under it on
+// hover (or keyboard focus), in small letters, and goes again when the
+// pointer leaves. The browser's own tooltip (the title) is slow, and some
+// browsers never show it. The name comes from the icon's title, which pages
+// keep up to date ("put it in the queue" / "in the queue: click to take it
+// out"); it's moved to aria-label, so screen readers still have it.
+const LABELLED = [
+  ".iconbar a", ".search-button", ".menu-button", ".brand", ".rotation-bar a",
+  ".actions .act", ".outside-actions .act", ".note-toggle",
+].join(", ");
+
+export function iconLabels() {
+  const tip = h("div", { class: "icon-label", role: "tooltip", hidden: true });
+  document.body.append(tip);
+  let current = null;
+
+  const textOf = (el) => {
+    if (el.title) {                          // a new name since last time: take it over
+      el.dataset.label = el.title;
+      el.setAttribute("aria-label", el.title);
+      el.removeAttribute("title");
+    }
+    return el.dataset.label || el.getAttribute("aria-label") || "";
+  };
+  const show = (el) => {
+    const text = textOf(el);
+    if (!text) return hide();
+    current = el;
+    tip.textContent = text;
+    tip.hidden = false;
+    // centred under the icon, kept inside the window
+    const r = el.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), window.innerWidth - w - 8);
+    tip.style.left = `${left}px`;
+    tip.style.top = `${r.bottom + 6}px`;
+  };
+  const hide = () => { current = null; tip.hidden = true; };
+
+  document.addEventListener("mouseover", (event) => {
+    const el = event.target.closest?.(LABELLED);
+    if (el) { if (el !== current) show(el); } else if (current) hide();
+  });
+  document.addEventListener("focusin", (event) => {
+    const el = event.target.closest?.(LABELLED);
+    if (el) show(el); else hide();
+  });
+  document.addEventListener("focusout", hide);
+  // after a click the name may change ("in the queue: …"): show the new one
+  document.addEventListener("click", (event) => {
+    const el = event.target.closest?.(LABELLED);
+    if (el) setTimeout(() => { if (el.isConnected && el.matches(":hover")) show(el); else hide(); }, 350);
+    else hide();
+  });
+  window.addEventListener("scroll", hide, { passive: true });
+  window.addEventListener("hashchange", hide);
+}

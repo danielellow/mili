@@ -20,7 +20,7 @@
 // Because it's all after "#", the site is just files: no server is needed.
 
 import { data, loadAll } from "./data.js";
-import { h, cover } from "./ui.js";
+import { h, cover, iconLabels } from "./ui.js";
 import { applyTheme } from "./theme.js";
 import * as pages from "./pages.js";
 import { atlas, walkBack } from "./atlas.js";
@@ -29,6 +29,7 @@ import { openPalette, closePalette } from "./palette.js";
 import { loadCollages, onChange, canSave, me, signOut, signInAsGuest, userData } from "./account.js";
 
 applyTheme();     // before anything is drawn, so there's no flash of the wrong theme
+iconLabels();     // the dot icons' names, on hover
 
 const view = document.getElementById("view");
 const menu = document.getElementById("menu");
@@ -70,7 +71,7 @@ async function show() {
     if (!page && params.get("q")) { location.replace(`#/search?q=${encodeURIComponent(params.get("q"))}`); return; }
     if (landing) content = pages.signInPage(new URLSearchParams());
     else if (!page) content = pages.home();
-    else if (page === "search") content = pages.search(params.get("q") || "");
+    else if (page === "search") content = pages.search(params.get("q") || "", { outside: params.get("outside") === "1" });
     else if (page === "guide") content = pages.guide();
     else if (page === "release") content = await pages.release(arg);
     else if (page === "artist") content = pages.artist(arg);
