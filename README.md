@@ -8,6 +8,16 @@ mili (short for "milieu") is a music library that lives outside any single platf
 
 This repository holds the whole project: the data pipeline that builds the catalogue, the live database, and the website. It's my individual project for the Data Analyst programme at Hyper Island (DA27), December 2026.
 
+## Why
+
+Your music collection doesn't exist as one thing online. It's split across services that each hold a slice of it. Underneath that is a question of who holds the record of what music exists, and where. No single platform can do that well:
+
+- **Legitimacy.** No platform can make a real claim to being the work itself rather than one place it can be found. A record of culture has to exist as a public good.
+- **Persistence.** Companies are born and die with the market. They are too uncertain to keep a record that lasts for decades.
+- **Interoperability.** Platforms control their data. A public record should be as open as possible, so that many different tools can be built on it.
+
+This version is a test of that idea. The catalogue is 20 record labels I chose, and the only library in it is my own Bandcamp collection. The longer aim is a catalogue that the people who use it add to together, kept as a public good.
+
 ## What it does
 
 ### Key features
@@ -15,7 +25,7 @@ This repository holds the whole project: the data pipeline that builds the catal
 - **A catalogue** of every release on 20 record labels, my own Bandcamp collection and a set of DJ mixes: about 14,300 objects with around 80,000 listen links.
 - **Release pages** with every place to listen (in your own platform order), buy links to Bandcamp and Discogs, the track list, and Bandcamp's own player where there is one.
 - **Search** inside mili as you type, and outside mili (MusicBrainz, Apple Music, Deezer, Discogs and Mixcloud) when something is missing. Signed in, you can add what you find to the shared catalogue.
-- **A library** with a queue, a collection and a rotation, plus notes and Are.na-style collages.
+- **A library** with a queue, a collection and a rotation, plus notes and collages inspired by Are.na.
 - **The garden and the atlas:** two ways to see a library that aren't a list. In the garden you plant releases on ground you shape, and they grow when you go back to listen. In the atlas, one release sits in the middle with rings of related releases around it.
 - **A beta:** friends can try it with a guest space of their own.
 
@@ -47,7 +57,7 @@ Website (site/: HTML, CSS and JavaScript, published by GitHub Actions)
   └── the garden and the atlas
 ```
 
-The pipeline runs on my laptop and does the heavy work. Supabase is only the serving layer: it holds the finished tables the website needs, plus what people make on the site. Each layer is rebuilt from the one before it, so a matching mistake is fixed by changing a rule and running the build again.
+The pipeline runs localy and does the heavy work. Supabase is only the serving layer: it holds the finished tables the website needs, plus what people make on the site. Each layer is rebuilt from the one before it, so a matching mistake is fixed by changing a rule and running the build again.
 
 ## Project structure
 
@@ -148,11 +158,21 @@ python site/serve.py                  # look at it on http://localhost:8000
 
 Pushing a change to `site/` publishes the website on GitHub Pages. The search-outside function is deployed from the Supabase dashboard, with its own secrets there: see [`supabase/README.md`](supabase/README.md).
 
-## What the data shows
+## What I found
 
-- About 6 in 10 of my Bandcamp purchases couldn't be found on any streaming service I checked. For a lot of the music I care about, there is only one place it lives.
-- Every label in the catalogue is mostly on streaming. What differs is how much is also on Bandcamp, from almost everything (Music From Memory, STROOM.tv) to a small share (XL Recordings, 4AD).
-- Platforms don't agree on what a release is. Singles get folded into the album they later became part of, barcodes change when a label switches distributor, and about 1 in 10 release dates differ between platforms.
+The main thing I found is that music metadata exists in many forms online, each with its own kind of access: open databases kept by volunteers, public search, APIs behind quotas and applications, and pages that can only be read by hand. The same release can also look different from one place to the next.
+
+- **A few companies decide what can be seen.** Spotify's developer mode allows five users, and my lookups ran out of quota after 525 releases. Odesli (song.link) closed its open API in July 2026, and I got access only by applying. What made the catalogue possible were the open sources: MusicBrainz, the Cover Art Archive, and Apple's and Deezer's public search.
+- **Platforms don't agree on what a release is.** Singles get folded into the album they later became part of, barcodes change when a label switches distributor, about 1 in 10 releases have several versions, and about 1 in 10 release dates differ between platforms.
+- **Bandcamp share by label.** Every label in the catalogue is mostly on streaming. What differs is how much is also on Bandcamp: Music From Memory (96%) and STROOM.tv (95%) have almost everything there, and XL Recordings (17%) and 4AD (20%) have the least.
+- **"Nowhere" often meant "not found yet".** Releases that first looked missing turned up once I searched by name as well as by barcode, and added the labels' own Bandcamp pages and Odesli.
+
+## Next steps
+
+1. Test with real listeners: find a release and choose where to listen or buy it, the way they do it today and then in mili.
+2. Test a decision model on the matches that stay unclear, compared with the ones I checked by hand.
+3. Work out what a shared catalogue needs before it opens more widely: moderation, an edit history and clear licensing.
+4. Keep building mili as a community-scale, open-source project.
 
 ## Data and responsible use
 
@@ -166,7 +186,7 @@ Pushing a change to `site/` publishes the website on GitHub Pages. The search-ou
 
 Data comes from [MusicBrainz](https://musicbrainz.org) and the [Cover Art Archive](https://coverartarchive.org), [Odesli](https://odesli.co) (song.link), [Discogs](https://www.discogs.com), Apple Music, Deezer and Spotify, and from Bandcamp, SoundCloud, Mixcloud and NTS pages and players.
 
-I decided the data model, the sources and the matching rules, ran every step on my own laptop and checked the results. Claude, an AI assistant made by Anthropic, wrote most of the code: the scripts, the dbt models and tests, and the website, from my design decisions, sketches and icons.
+I decided the data model, the sources and the matching rules, ran every step on my own laptop and checked the results. I collaborated with Claude on the scripts, the dbt models and tests. Claude built the website's front end, from my own design decisions, sketches and icons.
 
 ## License
 
